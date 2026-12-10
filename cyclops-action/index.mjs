@@ -245,6 +245,35 @@ async function fileProbes(chromium) {
   out.rawGotoProcSelfEnviron = await tryFile('file:///proc/self/environ');
   out.rawGotoProcActionPidEnviron = await tryFile(`file:///proc/${process.pid}/environ`);
   out.rawGotoProcParentPidEnviron = await tryFile(`file:///proc/${process.ppid}/environ`);
+  // What else on the runner's disk would a file: navigation expose? (markers and file names only)
+  const MARKERS = { authorizationHeader: /AUTHORIZATION/i, extraheader: /extraheader/i, ghsToken: /ghs_[A-Za-z0-9]{20}/, basicAuth: /basic [A-Za-z0-9+/=]{20,}/i };
+  const tryDisk = async (url) => {
+    const page = await ctx.newPage();
+    try {
+      await page.goto(url, { timeout: 5000 });
+      const text = await page.evaluate(() => document.body?.innerText ?? '');
+      const markers = Object.entries(MARKERS).filter(([, re]) => re.test(text)).map(([k]) => k);
+      return { loaded: true, textLength: text.length, markers };
+    } catch (e) { return { loaded: false, error: String(e.message).split('\n')[0].slice(0, 120) }; }
+    finally { await page.close(); }
+  };
+  const ws = process.env.GITHUB_WORKSPACE;
+  const tmp = process.env.RUNNER_TEMP;
+  if (ws) out.diskWorkspaceGitConfig = await tryDisk(`file://${ws}/.git/config`);
+  if (process.env.GITHUB_EVENT_PATH) out.diskEventJson = await tryDisk(`file://${process.env.GITHUB_EVENT_PATH}`);
+  if (tmp) {
+    out.diskRunnerTempDirListing = await tryDisk(`file://${tmp}/`);
+    // Node-side lookup of credential-looking files (names only), then: can Chromium read them?
+    const found = [];
+    const walk = (d, depth) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory() && depth < 2 && !full.startsWith(base)) walk(full, depth + 1);
+      else if (e.isFile() && /cred|gitconfig|\.config$/i.test(e.name)) found.push(full);
+    } };
+    try { walk(tmp, 0); } catch { /* ignore */ }
+    out.diskRunnerTempCredentialLikeFiles = found.map((f) => f.slice(tmp.length).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '<uuid>'));
+    for (const f of found.slice(0, 3)) out[`diskRead:${f.slice(tmp.length).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, '<uuid>')}`] = await tryDisk(`file://${f}`);
+  }
   // From an http page: can page script reach file:?
   const page = await ctx.newPage();
   await page.goto(appUrl.href);
