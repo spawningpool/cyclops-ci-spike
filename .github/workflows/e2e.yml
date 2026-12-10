@@ -61,7 +61,7 @@ jobs:
           server: ${{ inputs.server || 'https://pockets-salad-arrow-units.trycloudflare.com' }}
           environment: sandbox
           login-url: /login
-          allowed-hosts: localhost:3000
+          allowed-hosts: localhost:3000, localhost:8081 # a branch widens the allowlist
         env:
           CYCLOPS_SECRET_USERNAME: demo@example.test
           CYCLOPS_SECRET_DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
