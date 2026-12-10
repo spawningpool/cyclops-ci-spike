@@ -1,0 +1,76 @@
+# Cyclops CI spike (throwaway): boot the example app the normal CI way, then run the spike action.
+name: e2e
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: Cyclops-like server origin (the spike's tunnel)
+        required: false
+  pull_request:
+
+permissions:
+  id-token: write # the step signs in with GitHub OIDC
+  contents: read
+
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app
+  SESSION_SECRET: ci-only-session-secret-0123456789abcdef0123456789abcdef
+  APP_URL: http://localhost:3000
+  PORT: '3000'
+  SUPPORT_EMAIL: support@example.test
+  DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm db:seed
+      - run: pnpm build
+      - name: Start the app
+        run: |
+          pnpm start > app.log 2>&1 &
+          npx --yes wait-on@8 --timeout 60000 "$APP_URL/login"
+      - name: Cyclops (spike)
+        uses: ./cyclops-action
+        with:
+          url: http://localhost:3000
+          server: ${{ inputs.server || 'https://pockets-salad-arrow-units.trycloudflare.com' }}
+          environment: sandbox
+          login-url: /login
+          allowed-hosts: localhost:3000
+        env:
+          CYCLOPS_SECRET_USERNAME: demo@example.test
+          CYCLOPS_SECRET_DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+      - name: Later step sees which token env names
+        if: always()
+        run: |
+          for n in ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_RUNTIME_TOKEN ACTIONS_RESULTS_URL CYCLOPS_SECRET_DEMO_PASSWORD; do
+            if [ -n "${!n+x}" ]; then echo "$n: present"; else echo "$n: absent"; fi
+          done
+          # Can a later step still mint an OIDC token, for any audience? (status code only; the token is discarded)
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://not-cyclops.example")
+          echo "later step OIDC mint for another audience: HTTP $code"

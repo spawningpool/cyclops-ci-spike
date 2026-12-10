@@ -1,0 +1,21 @@
+name: cyclops-action (CI spike)
+description: Throwaway spike of the Cyclops CI step. OIDC sign-in, HTTPS long-poll, browser-only commands.
+inputs:
+  url:
+    description: The app's URL on the runner
+    required: true
+  server:
+    description: The Cyclops-like server origin (also the OIDC audience)
+    required: true
+  environment:
+    description: Which Cyclops environment this run serves
+    default: sandbox
+  login-url:
+    description: Login page path, same origin as url
+    default: /login
+  allowed-hosts:
+    description: Extra host:port entries the browser may reach
+    default: ''
+runs:
+  using: node24
+  main: index.mjs

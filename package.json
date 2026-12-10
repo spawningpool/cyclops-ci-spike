@@ -1,0 +1,40 @@
+{
+  "name": "nextjs-prisma-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cyclops example app: a small Next.js + Prisma app used as the fixture for scanner, boot, explore and secret-firewall tests.",
+  "packageManager": "pnpm@11.0.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "dotenv -- next dev",
+    "build": "next build",
+    "start": "dotenv -- next start",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "dotenv -- prisma migrate deploy",
+    "db:seed": "dotenv -- tsx prisma/seed.ts",
+    "test:e2e": "dotenv -- playwright test",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "next": "16.4.2",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "24.19.2",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "dotenv-cli": "11.0.0",
+    "prisma": "7.10.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}
